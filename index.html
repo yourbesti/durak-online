@@ -114,7 +114,7 @@ button.cheat.on{background:linear-gradient(#f06bff,#c026d3);box-shadow:0 4px 0 #
 <div id="home" class="screen on">
   <h1>🃏 Дурак <span class="r">онлайн</span></h1>
   <div class="panel">
-    <div class="sub">Без регистрации · 2–5 игроков · переводной<br>😈 Шулерить можно 2 раза за игру<br>🕵️ Клик по карте на столе — обвинить (ошибся: +1 карта)</div>
+    <div class="sub">Без регистрации · 2–5 игроков · переводной<br>😈 Шулерить можно 2 раза за игру<br>🕵️ Клик по карте на столе — обвинить (без штрафов)</div>
     <input id="name" maxlength="14" placeholder="Твоё имя">
     <button id="create" style="width:100%">Создать комнату</button>
     <div class="sub">или войти по коду</div>
@@ -386,7 +386,7 @@ function draw() {
     }
     const accuse = (which, owner) => {
       if (owner === v.you) return toast('Свои карты не обвиняют');
-      if (confirm(`Обвинить ${v.names[owner]} в шулерстве?\nПри ошибке штраф +1 карта.`)) send({ t: 'accuse', k, w: which });
+      if (confirm(`Обвинить ${v.names[owner]} в шулерстве?`)) send({ t: 'accuse', k, w: which });
     };
     a.onclick = () => tgt ? send({ t: 'defend', card: v.hand[selected], target: k, cheat: cheatMode }) : accuse('a', p.ap);
     if (dEl) dEl.onclick = () => accuse('d', p.dp);

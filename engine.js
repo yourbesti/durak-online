@@ -156,8 +156,7 @@
         this.msg = `🕵️ ${this.names[p]} поймал шулера: ${this.names[owner]}! Шулерить ему больше нельзя`;
         this.cl[owner] = 0;
       } else {
-        this.penalty(p, 1);
-        this.msg = `${this.names[p]} ошибся в обвинении (+1 карта)`;
+        this.msg = `${this.names[p]} ошибся в обвинении: карта честная`;
       }
       this.passed.clear();
     } else return '?';
