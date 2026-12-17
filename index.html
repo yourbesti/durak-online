@@ -217,7 +217,7 @@ function createRoom() {
   homeErr('Подключаюсь…');
   mqConnect({ clientId: 'dh' + rnd(), will: { topic: T(code) + '/bc', payload: JSON.stringify({ t: 'hostgone' }), qos: 0 } }, c => {
     mq = c; homeErr('');
-    c.subscribe(T(code) + '/h', () => {
+    c.subscribe(T(code) + '/h', { qos: 1 }, () => {
       c.on('message', (t, p) => { let d; try { d = JSON.parse(p.toString()); } catch { return; } hostGot(d); });
       lobby = [{ name: myName, conn: null, cid: null }];
       mySeat = 0; show('lobby'); renderLobby();
@@ -225,7 +225,7 @@ function createRoom() {
   }, () => homeErr('Нет связи с сервером. Проверь интернет.'));
 }
 
-const mkConn = cid => ({ send: m => mq && mq.publish(T(code) + '/c/' + cid, JSON.stringify(m)) });
+const mkConn = cid => ({ send: m => mq && mq.publish(T(code) + '/c/' + cid, JSON.stringify(m), { qos: 1 }) });
 
 function uniqueName(n) {
   let base = n, k = 2;
@@ -236,6 +236,7 @@ function uniqueName(n) {
 function hostGot(d) {
   const cid = d.cid; if (!cid) return;
   const seat = lobby.findIndex(p => p.cid === cid);
+  if (seat >= 0 && lobby[seat].gone && d.t !== 'bye') { lobby[seat].gone = false; lobby[seat].conn = mkConn(cid); toast(lobby[seat].name + ' снова в игре'); if (game) lobby[seat].conn.send({ t: 'state', v: game.view(seat) }); }
   if (d.t === 'join') {
     if (seat >= 0) { if (game) lobby[seat].conn.send({ t: 'state', v: game.view(seat) }); else broadcastLobby(); return; }
     const name = String(d.name || 'Игрок').slice(0, 14);
@@ -251,7 +252,7 @@ function hostGot(d) {
 }
 function hostLeft(seat) {
   if (!game) { lobby.splice(seat, 1); broadcastLobby(); }
-  else { toast(lobby[seat].name + ' отключился'); lobby[seat].conn = null; lobby[seat].gone = true; lobby[seat].cid = null; }
+  else { toast(lobby[seat].name + ' отключился (может вернуться)'); lobby[seat].gone = true; }
 }
 function broadcastLobby() {
   const names = lobby.map(p => p.name);
@@ -280,14 +281,15 @@ $('#join').onclick = () => {
   myCid = rnd();
   mqConnect({ clientId: 'dc' + myCid, will: { topic: T(code) + '/h', payload: JSON.stringify({ cid: myCid, t: 'bye' }), qos: 0 } }, c => {
     mq = c;
-    hostConn = { send: m => c.publish(T(code) + '/h', JSON.stringify(Object.assign({ cid: myCid }, m))) };
+    hostConn = { send: m => c.publish(T(code) + '/h', JSON.stringify(Object.assign({ cid: myCid }, m)), { qos: 1 }) };
     c.on('message', (t, p) => {
       let d; try { d = JSON.parse(p.toString()); } catch { return; }
       if (d.t === 'hostgone') { $('#overtxt').textContent = 'Хост отключился 😢'; $('#again').style.display = 'none'; $('#reload').style.display = ''; $('#over').classList.add('on'); }
       else clientGot(d);
     });
-    c.on('connect', () => { if (!joinTO && view !== null || lobbyNames.length) hostConn.send({ t: 'sync' }); });
-    c.subscribe([T(code) + '/c/' + myCid, T(code) + '/bc'], () => {
+    c.on('connect', () => { if (!joinTO) hostConn.send({ t: 'join', name: myName }); });
+    setInterval(() => { if (view && !view.over && c.connected) hostConn.send({ t: 'sync' }); }, 4000);
+    c.subscribe([T(code) + '/c/' + myCid, T(code) + '/bc'], { qos: 1 }, () => {
       hostConn.send({ t: 'join', name: myName });
       joinTO = setTimeout(() => { joinTO = null; homeErr('Комната не найдена. Проверь код — хост должен держать вкладку открытой.'); }, 8000);
     });
