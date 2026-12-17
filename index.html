@@ -111,6 +111,17 @@ button.cheat.on{background:linear-gradient(#f06bff,#c026d3);box-shadow:0 4px 0 #
 #splash div{animation:zoom 2s var(--ease) both}
 @keyframes splash{0%{opacity:0}10%,85%{opacity:1}100%{opacity:0}}
 @keyframes zoom{from{transform:scale(.6) rotate(-4deg)}to{transform:scale(1) rotate(0)}}
+#chatbtn{display:none;position:fixed;left:8px;top:8px;z-index:40;padding:6px 12px;font-size:1rem;border-radius:10px;box-shadow:none}
+#unread{background:#ff5252;color:#fff;border-radius:10px;font-size:.7rem;padding:1px 6px;margin-left:5px;display:none}
+#chat{display:none;position:fixed;left:8px;right:8px;bottom:8px;height:min(48vh,380px);max-width:520px;margin:auto;z-index:45;flex-direction:column;background:rgba(6,30,22,.94);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:10px;box-shadow:0 10px 40px rgba(0,0,0,.6);animation:fade .2s both}
+#chat.on{display:flex}
+#msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:2px 2px 8px;text-align:left}
+.msg{max-width:85%;background:rgba(255,255,255,.12);padding:6px 10px;border-radius:12px;font-size:.92rem;word-break:break-word;animation:fade .2s both}
+.msg b{display:block;font-size:.72rem;opacity:.7;margin-bottom:1px}
+.msg.me{align-self:flex-end;background:#2e7d5b}
+#cf{display:flex;gap:8px}
+#cf input{flex:1;min-width:0;padding:10px 12px;text-align:left}
+#cf button{padding:10px 16px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000d;padding:10px 16px;border-radius:12px;display:none;z-index:30}
 @media (max-width:480px){.card{width:54px;height:80px}.card u{font-size:1.8rem}.pair{width:72px;height:98px}.pair .card.d{left:16px;top:18px}#hand .card{margin-left:-20px}.opp{padding-right:9px}}
 </style>
@@ -157,6 +168,9 @@ button.cheat.on{background:linear-gradient(#f06bff,#c026d3);box-shadow:0 4px 0 #
   <div id="hand"></div>
 </div>
 
+<button id="chatbtn" class="sec">💬<span id="unread"></span></button>
+<div id="chat"><div id="msgs"></div><form id="cf" autocomplete="off"><input id="ci" maxlength="200" placeholder="Сообщение…"><button>➤</button></form></div>
+
 <div id="over"><div id="overtxt"></div><button id="again" style="display:none">Играть ещё</button><button id="reload" class="sec" style="display:none" onclick="location.href=location.pathname">В меню</button></div>
 <div id="splash"><div>Кто сегодня<br>голубець? 🥬</div></div>
 <div id="toast"></div>
@@ -175,7 +189,35 @@ let lobby = [], gidCounter = 0;
 let game = null;
 let view = null, selected = null, mySeat = 0;
 
-function show(id) { document.querySelectorAll('.screen').forEach(e => e.classList.toggle('on', e.id === id)); }
+function show(id) {
+  document.querySelectorAll('.screen').forEach(e => e.classList.toggle('on', e.id === id));
+  $('#chatbtn').style.display = id === 'home' ? 'none' : 'block';
+  if (id === 'home') $('#chat').classList.remove('on');
+}
+// ---------- чат ----------
+let unread = 0;
+function addChat(m) {
+  const box = $('#msgs'), d = document.createElement('div');
+  d.className = 'msg' + (m.from === myName ? ' me' : '');
+  d.innerHTML = `<b>${esc(m.from)}</b>${esc(m.text)}`;
+  box.appendChild(d); box.scrollTop = box.scrollHeight;
+  if (!$('#chat').classList.contains('on') && m.from !== myName) { unread++; $('#unread').textContent = unread; $('#unread').style.display = 'inline'; }
+}
+function hostChat(from, text) {
+  const m = { t: 'chat', from, text: String(text).slice(0, 200) };
+  addChat(m);
+  lobby.forEach(p => p.conn && p.conn.send(m));
+}
+$('#chatbtn').onclick = () => {
+  const c = $('#chat'); c.classList.toggle('on');
+  if (c.classList.contains('on')) { unread = 0; $('#unread').style.display = 'none'; $('#msgs').scrollTop = 1e9; setTimeout(() => $('#ci').focus(), 50); }
+};
+$('#cf').onsubmit = e => {
+  e.preventDefault();
+  const t = $('#ci').value.trim(); if (!t) return;
+  $('#ci').value = '';
+  if (isHost) hostChat(myName, t); else hostConn.send({ t: 'chat', text: t });
+};
 function toast(t) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2200); }
 function homeErr(t) { $('#homeerr').textContent = t || ''; }
 
@@ -249,6 +291,7 @@ function hostGot(d) {
     broadcastLobby();
   } else if (seat < 0) return;
   else if (d.t === 'sync') { if (game) lobby[seat].conn.send({ t: 'state', v: game.view(seat) }); else broadcastLobby(); }
+  else if (d.t === 'chat') hostChat(lobby[seat].name, d.text || '');
   else if (d.t === 'act' && game) { game.act(seat, d.m); broadcastState(); }
   else if (d.t === 'bye') hostLeft(seat);
 }
@@ -306,6 +349,7 @@ function clientGot(d) {
   if (d.t === 'full') { homeErr(d.why); show('home'); }
   else if (d.t === 'lobby') { homeErr(); lobbyNames = d.names; mySeat = d.you; show('lobby'); renderLobby(); }
   else if (d.t === 'state') render(d.v);
+  else if (d.t === 'chat') addChat(d);
 }
 
 // ---------- лобби ----------
