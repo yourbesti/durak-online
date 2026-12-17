@@ -114,7 +114,7 @@ button.cheat.on{background:linear-gradient(#f06bff,#c026d3);box-shadow:0 4px 0 #
 <div id="home" class="screen on">
   <h1>🃏 Дурак <span class="r">онлайн</span></h1>
   <div class="panel">
-    <div class="sub">Без регистрации · 2–5 игроков · переводной<br>😈 Шулерить можно 2 раза за игру<br>🕵️ Клик по карте на столе — обвинить</div>
+    <div class="sub">Без регистрации · 2–5 игроков · переводной<br>😈 Шулерить можно 2 раза за игру<br>🕵️ Клик по карте на столе — обвинить (ошибся: +1 карта)</div>
     <input id="name" maxlength="14" placeholder="Твоё имя">
     <button id="create" style="width:100%">Создать комнату</button>
     <div class="sub">или войти по коду</div>
@@ -386,8 +386,7 @@ function draw() {
     }
     const accuse = (which, owner) => {
       if (owner === v.you) return toast('Свои карты не обвиняют');
-      if (v.al <= 0) return toast('Попытки обвинения кончились');
-      if (confirm(`Обвинить ${v.names[owner]} в шулерстве?\nПри ошибке штраф +1 карта. Попыток: ${v.al}`)) send({ t: 'accuse', k, w: which });
+      if (confirm(`Обвинить ${v.names[owner]} в шулерстве?\nПри ошибке штраф +1 карта.`)) send({ t: 'accuse', k, w: which });
     };
     a.onclick = () => tgt ? send({ t: 'defend', card: v.hand[selected], target: k, cheat: cheatMode }) : accuse('a', p.ap);
     if (dEl) dEl.onclick = () => accuse('d', p.dp);
@@ -400,7 +399,7 @@ function draw() {
   else if (v.you === v.att && !v.table.length) big = 'Твой ход — атакуй!';
   else if (v.table.length) big = `${v.names[v.def]} отбивается`;
   else big = `Ходит ${v.names[v.att]}`;
-  $('#status').innerHTML = `<div class="big">${esc(big)}</div><div class="small">🕵️ обвинений: ${v.al} · 😈 шулерств: ${v.cl}</div>`;
+  $('#status').innerHTML = `<div class="big">${esc(big)}</div><div class="small">😈 шулерств: ${v.cl}</div>`;
   if (v.msg !== lastMsg) { lastMsg = v.msg; flash(v.msg); }
   // кнопки
   const b = $('#btns'); b.innerHTML = '';

@@ -143,7 +143,6 @@
       if (!pair || (w === 'd' && !pair.d)) return 'Нет такой карты';
       const owner = w === 'a' ? pair.ap : pair.dp;
       if (owner === p) return 'Свои карты нельзя';
-      if (this.al[p] <= 0) return 'Попытки обвинения кончились';
       const cheat = w === 'a' ? pair.ac : pair.dc;
       if (cheat) {
         if (w === 'a') {
@@ -157,7 +156,6 @@
         this.msg = `🕵️ ${this.names[p]} поймал шулера: ${this.names[owner]}! Шулерить ему больше нельзя`;
         this.cl[owner] = 0;
       } else {
-        this.al[p]--;
         this.penalty(p, 1);
         this.msg = `${this.names[p]} ошибся в обвинении (+1 карта)`;
       }
