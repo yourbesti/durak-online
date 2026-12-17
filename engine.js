@@ -94,6 +94,11 @@
   P.act = function (p, m) {
     if (this.over) return 'Игра окончена';
     const hand = this.hands[p];
+    if (m.t === 'surrender') {
+      this.over = true; this.loser = p;
+      this.msg = `🏳️ ${this.names[p]} сдался`;
+      return null;
+    }
     if (m.t === 'attack') {
       const j = this.find(p, m.card || {});
       if (j < 0) return 'Нет такой карты';
@@ -221,6 +226,7 @@
     });
     return {
       n: this.n,
+      gid: this.gid,
       names: this.names,
       you: i,
       hand,
