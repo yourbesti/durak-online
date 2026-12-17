@@ -73,6 +73,14 @@
     return this.hands[p].some(c => this.attackOK(p, c));
   };
 
+  // перевод: все карты на столе неотбиты и одного ранга с картой, следующему хватает карт
+  P.canTransfer = function (p, c) {
+    if (this.over || p !== this.def || this.taking || !this.table.length || this.table.length >= 6) return false;
+    if (this.table.some(q => q.d || q.a.r !== c.r)) return false;
+    const nd = this.nextActive(p);
+    return nd !== p && this.hands[nd].length >= this.table.length + 1;
+  };
+
   P.find = function (p, c) {
     return this.hands[p].findIndex(x => x.s === c.s && x.r === c.r);
   };
@@ -112,6 +120,15 @@
       pair.d = hand.splice(j, 1)[0]; pair.dp = p; pair.dc = cheat;
       this.passed.clear();
       this.msg = `${this.names[p]} отбивается`;
+    } else if (m.t === 'transfer') {
+      const j = this.find(p, m.card || {});
+      if (j < 0 || !this.canTransfer(p, hand[j])) return 'Нельзя перевести';
+      const [c] = hand.splice(j, 1);
+      this.table.push({ a: c, d: null, ap: p, ac: false, dp: null, dc: false });
+      this.att = p;
+      this.def = this.nextActive(p);
+      this.passed.clear();
+      this.msg = `🔁 ${this.names[p]} переводит на ${this.names[this.def]}`;
     } else if (m.t === 'take') {
       if (p !== this.def || this.taking || this.undef() === 0) return 'Нельзя взять';
       this.taking = true;
@@ -201,7 +218,7 @@
       if (i === this.def) {
         const t = [];
         if (!this.taking) this.table.forEach((p, k) => { if (!p.d && this.beats(p.a, c)) t.push(k); });
-        return { atk: false, def: t };
+        return { atk: false, def: t, tr: this.canTransfer(i, c) };
       }
       return { atk: this.attackOK(i, c), def: [] };
     });

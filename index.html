@@ -78,7 +78,7 @@ button.cheat.on{background:#e040fb;box-shadow:0 0 12px #e040fb}
 
 <div id="home" class="screen on">
   <h1>🃏 Дурак онлайн</h1>
-  <div class="sub">Без регистрации. 2–5 игроков. Подкидной.<br>😈 Можно шулерить 2 раза за игру — ходи любой картой или бей чем угодно.<br>🕵️ Клик по карте на столе = обвинить в шулерстве (3 промаха на игру).</div>
+  <div class="sub">Без регистрации. 2–5 игроков. Переводной (подкидной).<br>😈 Можно шулерить 2 раза за игру — ходи любой картой или бей чем угодно.<br>🕵️ Клик по карте на столе = обвинить в шулерстве (3 промаха на игру).</div>
   <input id="name" maxlength="14" placeholder="Твоё имя">
   <button id="create">Создать комнату</button>
   <div class="sub" style="margin:4px 0 -6px">или войти по коду</div>
@@ -285,7 +285,7 @@ function render(v) {
 function mvOf(i) {
   const v = view, m = v.moves[i];
   if (!cheatMode) return m;
-  return { atk: m.atk || v.ca, def: v.cd };
+  return { atk: m.atk || v.ca, def: v.cd, tr: m.tr };
 }
 
 function draw() {
@@ -358,11 +358,13 @@ function draw() {
   });
   order.forEach(i => {
     const c = v.hand[i], mv = mvOf(i);
-    const ok = mv.atk || mv.def.length > 0;
+    const ok = mv.atk || mv.def.length > 0 || mv.tr;
     const el = cardEl(c, (ok ? 'ok ' : 'no ') + (selected === i ? 'sel' : ''));
     el.onclick = () => {
       if (!ok) return;
       if (mv.atk) return send({ t: 'attack', card: c, cheat: cheatMode });
+      if (mv.tr && (!mv.def.length || confirm('Перевести? ОК — перевести, Отмена — бить этой картой'))) return send({ t: 'transfer', card: c });
+      if (!mv.def.length) return;
       if (mv.def.length === 1) return send({ t: 'defend', card: c, target: mv.def[0], cheat: cheatMode });
       selected = selected === i ? null : i; draw();
     };
