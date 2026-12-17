@@ -154,8 +154,8 @@
           this.hands[owner].push(pair.d);
           pair.d = null; pair.dc = false; pair.dp = null;
         }
-        this.msg = `🕵️ ${this.names[p]} поймал шулера: ${this.names[owner]}! Штраф +2 карты`;
-        this.penalty(owner, 2);
+        this.msg = `🕵️ ${this.names[p]} поймал шулера: ${this.names[owner]}! Штраф +1 карта`;
+        this.penalty(owner, 1);
       } else {
         this.al[p]--;
         this.penalty(p, 1);
