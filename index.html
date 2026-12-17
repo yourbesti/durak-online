@@ -46,7 +46,7 @@ button:disabled{opacity:.4;cursor:default}
 #status .big{font-weight:700}
 #status .small{font-size:.8rem;opacity:.75}
 #btns{display:flex;gap:10px;justify-content:center;min-height:48px}
-#hand{display:flex;justify-content:center;padding:4px 0 max(8px,env(safe-area-inset-bottom));overflow-x:auto;min-height:110px}
+#hand{display:flex;justify-content:safe center;padding:28px 6px max(10px,env(safe-area-inset-bottom));overflow-x:auto;flex:none}
 #hand .card{margin-left:-14px;flex:none;transition:transform .12s}
 #hand .card:first-child{margin-left:0}
 #hand .card.ok{cursor:pointer;transform:translateY(-10px)}
@@ -58,6 +58,11 @@ button:disabled{opacity:.4;cursor:default}
 .card b{position:absolute;left:5px;top:3px;font-size:1.05rem;line-height:1}
 .card i{position:absolute;left:5px;top:21px;font-style:normal;font-size:.95rem;line-height:1}
 .card u{position:absolute;left:0;right:0;top:34px;text-align:center;text-decoration:none;font-size:1.9rem}
+.badge{position:absolute;right:-6px;top:-8px;font-size:1.1rem;filter:drop-shadow(0 1px 2px #000);z-index:2}
+.pair .card.d .badge{right:-6px}
+button.cheat{background:#7b1fa2;color:#fff}
+button.cheat.on{background:#e040fb;box-shadow:0 0 12px #e040fb}
+.pair .card{cursor:help}
 .card.back{background:repeating-linear-gradient(45deg,#2c4ea3 0 6px,#233f87 6px 12px);border:3px solid #fff}
 .card.back *{display:none}
 .card.mini{width:22px;height:30px;border-width:2px;border-radius:4px;margin-left:-14px}
@@ -73,7 +78,7 @@ button:disabled{opacity:.4;cursor:default}
 
 <div id="home" class="screen on">
   <h1>🃏 Дурак онлайн</h1>
-  <div class="sub">Без регистрации. 2–5 игроков. Подкидной.</div>
+  <div class="sub">Без регистрации. 2–5 игроков. Подкидной.<br>😈 Можно шулерить 2 раза за игру — ходи любой картой или бей чем угодно.<br>🕵️ Клик по карте на столе = обвинить в шулерстве (3 промаха на игру).</div>
   <input id="name" maxlength="14" placeholder="Твоё имя">
   <button id="create">Создать комнату</button>
   <div class="sub" style="margin:4px 0 -6px">или войти по коду</div>
@@ -255,7 +260,9 @@ $('#copy').onclick = async () => {
 };
 
 // ---------- действия ----------
+let cheatMode = false;
 function send(m) {
+  cheatMode = false;
   if (isHost) { game.act(0, m); broadcastState(); }
   else hostConn.send({ t: 'act', m });
 }
@@ -273,6 +280,12 @@ function render(v) {
   view = v; selected = null; mySeat = v.you;
   show('game');
   draw();
+}
+
+function mvOf(i) {
+  const v = view, m = v.moves[i];
+  if (!cheatMode) return m;
+  return { atk: m.atk || v.ca, def: v.cd };
 }
 
 function draw() {
@@ -300,14 +313,22 @@ function draw() {
   }
   // стол
   const ta = $('#tablearea'); ta.innerHTML = '';
-  const m = selected !== null ? v.moves[selected] : null;
+  const m = selected !== null ? mvOf(selected) : null;
   v.table.forEach((p, k) => {
     const w = document.createElement('div');
     const tgt = m && m.def.includes(k);
     w.className = 'pair' + (tgt ? ' tgt' : '');
     const a = cardEl(p.a, 'a'); w.appendChild(a);
-    if (p.d) w.appendChild(cardEl(p.d, 'd'));
-    if (tgt) a.onclick = () => { send({ t: 'defend', card: v.hand[selected], target: k }); };
+    if (p.mineA) a.insertAdjacentHTML('beforeend', '<span class="badge">😈</span>');
+    let dEl = null;
+    if (p.d) { dEl = cardEl(p.d, 'd'); w.appendChild(dEl); if (p.mineD) dEl.insertAdjacentHTML('beforeend', '<span class="badge">😈</span>'); }
+    const accuse = (which, owner) => {
+      if (owner === v.you) return toast('Свои карты не обвиняют');
+      if (v.al <= 0) return toast('Попытки обвинения кончились');
+      if (confirm(`Обвинить ${v.names[owner]} в шулерстве?\nПри ошибке штраф +1 карта. Попыток: ${v.al}`)) send({ t: 'accuse', k, w: which });
+    };
+    a.onclick = () => tgt ? send({ t: 'defend', card: v.hand[selected], target: k, cheat: cheatMode }) : accuse('a', p.ap);
+    if (dEl) dEl.onclick = () => accuse('d', p.dp);
     ta.appendChild(w);
   });
   // статус
@@ -316,11 +337,18 @@ function draw() {
   else if (v.you === v.att && !v.table.length) big = 'Твой ход — атакуй!';
   else if (v.table.length) big = `${v.names[v.def]} отбивается`;
   else big = `Ходит ${v.names[v.att]}`;
-  $('#status').innerHTML = `<div class="big">${esc(big)}</div><div class="small">${esc(v.msg)}</div>`;
+  $('#status').innerHTML = `<div class="big">${esc(big)}</div><div class="small">${v.msg === big ? '' : esc(v.msg) + ' · '} 🕵️ обвинений: ${v.al}</div>`;
   // кнопки
   const b = $('#btns'); b.innerHTML = '';
   if (v.canTake) { const x = document.createElement('button'); x.textContent = 'Беру'; x.onclick = () => send({ t: 'take' }); b.appendChild(x); }
   if (v.canPass) { const x = document.createElement('button'); x.textContent = v.taking ? 'Готово' : (v.you === v.att ? 'Бито' : 'Пас'); x.onclick = () => send({ t: 'pass' }); b.appendChild(x); }
+  if (v.cl > 0 && !v.over) {
+    const x = document.createElement('button');
+    x.className = 'cheat' + (cheatMode ? ' on' : '');
+    x.textContent = `😈 Шулерить (${v.cl})`;
+    x.onclick = () => { cheatMode = !cheatMode; selected = null; draw(); };
+    b.appendChild(x);
+  }
   // рука
   const h = $('#hand'); h.innerHTML = '';
   const order = v.hand.map((c, i) => i).sort((x, y) => {
@@ -329,13 +357,13 @@ function draw() {
     return ta - tc || a.s - c.s || a.r - c.r;
   });
   order.forEach(i => {
-    const c = v.hand[i], mv = v.moves[i];
+    const c = v.hand[i], mv = mvOf(i);
     const ok = mv.atk || mv.def.length > 0;
     const el = cardEl(c, (ok ? 'ok ' : 'no ') + (selected === i ? 'sel' : ''));
     el.onclick = () => {
       if (!ok) return;
-      if (mv.atk) return send({ t: 'attack', card: c });
-      if (mv.def.length === 1) return send({ t: 'defend', card: c, target: mv.def[0] });
+      if (mv.atk) return send({ t: 'attack', card: c, cheat: cheatMode });
+      if (mv.def.length === 1) return send({ t: 'defend', card: c, target: mv.def[0], cheat: cheatMode });
       selected = selected === i ? null : i; draw();
     };
     h.appendChild(el);

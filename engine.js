@@ -32,6 +32,8 @@
     this.over = false;
     this.loser = null;
     this.discard = 0;
+    this.cl = names.map(() => 2); // сколько раз ещё можно шулерить
+    this.al = names.map(() => 3); // сколько ошибочных обвинений ещё можно
     this.msg = best < 99 ? `${this.names[bi]} ходит первым (младший козырь)` : `${this.names[bi]} ходит первым`;
   }
 
@@ -75,15 +77,26 @@
     return this.hands[p].findIndex(x => x.s === c.s && x.r === c.r);
   };
 
+  P.penalty = function (p, n) {
+    let got = 0;
+    while (got < n && this.deck.length) { this.hands[p].push(this.deck.pop()); got++; }
+    return got;
+  };
+
   P.act = function (p, m) {
     if (this.over) return 'Игра окончена';
     const hand = this.hands[p];
     if (m.t === 'attack') {
       const j = this.find(p, m.card || {});
       if (j < 0) return 'Нет такой карты';
-      if (!this.attackOK(p, hand[j])) return 'Так ходить нельзя';
+      let cheat = false;
+      if (!this.attackOK(p, hand[j])) {
+        if (!m.cheat || this.cl[p] <= 0 || p === this.def || !this.active(p) || this.table.length === 0 || !this.limitOK())
+          return 'Так ходить нельзя';
+        cheat = true; this.cl[p]--;
+      }
       const [c] = hand.splice(j, 1);
-      this.table.push({ a: c, d: null });
+      this.table.push({ a: c, d: null, ap: p, ac: cheat, dp: null, dc: false });
       this.passed.clear();
       this.msg = `${this.names[p]} ходит`;
     } else if (m.t === 'defend') {
@@ -91,8 +104,12 @@
       const j = this.find(p, m.card || {});
       const pair = this.table[m.target];
       if (j < 0 || !pair || pair.d) return 'Нельзя';
-      if (!this.beats(pair.a, hand[j])) return 'Эта карта не бьёт';
-      pair.d = hand.splice(j, 1)[0];
+      let cheat = false;
+      if (!this.beats(pair.a, hand[j])) {
+        if (!m.cheat || this.cl[p] <= 0) return 'Эта карта не бьёт';
+        cheat = true; this.cl[p]--;
+      }
+      pair.d = hand.splice(j, 1)[0]; pair.dp = p; pair.dc = cheat;
       this.passed.clear();
       this.msg = `${this.names[p]} отбивается`;
     } else if (m.t === 'take') {
@@ -103,6 +120,31 @@
     } else if (m.t === 'pass') {
       if (p === this.def || !this.settled() || !this.active(p)) return 'Нельзя';
       this.passed.add(p);
+    } else if (m.t === 'accuse') {
+      const pair = this.table[m.k];
+      const w = m.w === 'd' ? 'd' : 'a';
+      if (!pair || (w === 'd' && !pair.d)) return 'Нет такой карты';
+      const owner = w === 'a' ? pair.ap : pair.dp;
+      if (owner === p) return 'Свои карты нельзя';
+      if (this.al[p] <= 0) return 'Попытки обвинения кончились';
+      const cheat = w === 'a' ? pair.ac : pair.dc;
+      if (cheat) {
+        if (w === 'a') {
+          this.table.splice(m.k, 1);
+          this.hands[pair.ap].push(pair.a);
+          if (pair.d) this.hands[pair.dp].push(pair.d);
+        } else {
+          this.hands[owner].push(pair.d);
+          pair.d = null; pair.dc = false; pair.dp = null;
+        }
+        this.msg = `🕵️ ${this.names[p]} поймал шулера: ${this.names[owner]}! Штраф +2 карты`;
+        this.penalty(owner, 2);
+      } else {
+        this.al[p]--;
+        this.penalty(p, 1);
+        this.msg = `${this.names[p]} ошибся в обвинении (+1 карта)`;
+      }
+      this.passed.clear();
     } else return '?';
     this.check();
     return null;
@@ -111,7 +153,7 @@
   P.check = function () {
     if (!this.settled()) return;
     for (let p = 0; p < this.n; p++) {
-      if (p !== this.def && this.active(p) && !this.passed.has(p) && this.canThrow(p)) return;
+      if (p !== this.def && this.active(p) && !this.passed.has(p)) return;
     }
     this.endBout();
   };
@@ -170,7 +212,11 @@
       hand,
       moves,
       counts: this.hands.map(h => h.length),
-      table: this.table,
+      table: this.table.map(q => ({ a: q.a, d: q.d, ap: q.ap, dp: q.dp, mineA: q.ac && q.ap === i, mineD: q.dc && q.dp === i })),
+      cl: this.cl[i],
+      al: this.al[i],
+      ca: !this.over && i !== this.def && this.active(i) && this.table.length > 0 && this.limitOK(),
+      cd: (!this.over && i === this.def && !this.taking) ? this.table.map((q, k) => q.d ? -1 : k).filter(k => k >= 0) : [],
       trump: this.trump,
       deckCount: this.deck.length,
       discard: this.discard,
