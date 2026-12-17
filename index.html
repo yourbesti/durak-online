@@ -153,24 +153,16 @@ button.cheat.on{background:linear-gradient(#f06bff,#c026d3);box-shadow:0 4px 0 #
 <div id="over"><div id="overtxt"></div><button id="again" style="display:none">Играть ещё</button><button id="reload" class="sec" style="display:none" onclick="location.href=location.pathname">В меню</button></div>
 <div id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="engine.js"></script>
 <script>
 const { Game, SUITS } = DurakEngine;
 const $ = s => document.querySelector(s);
 const RL = {11:'В',12:'Д',13:'К',14:'Т'};
 const rl = r => RL[r] || r;
-const ICE = { config: { iceServers: [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:global.stun.twilio.com:3478' },
-  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
-]}};
 const ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const PFX = 'durak-game-';
 
-let peer, isHost = false, hostConn = null, code = '', myName = '';
+let isHost = false, hostConn = null, code = '', myName = '';
 let lobby = [];
 let game = null;
 let view = null, selected = null, mySeat = 0;
@@ -191,29 +183,43 @@ function getName() {
   return n;
 }
 
+// ---------- транспорт: MQTT через публичный брокер (WebSocket, проходит любые NAT и файрволы) ----------
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081'];
+const T = c => 'durak1/' + c;
+let mq = null, myCid = '', joinTO = null;
+
+function mqConnect(opts, ok, fail) {
+  let i = 0;
+  (function next() {
+    if (i >= BROKERS.length) return fail();
+    const c = mqtt.connect(BROKERS[i++], Object.assign({ clean: true, reconnectPeriod: 2000, connectTimeout: 6000, keepalive: 30 }, opts));
+    let done = false;
+    const to = setTimeout(() => { if (!done) { c.end(true); next(); } }, 7000);
+    c.once('connect', () => { done = true; clearTimeout(to); ok(c); });
+    c.on('error', () => {});
+  })();
+}
+const rnd = () => Math.random().toString(36).slice(2, 10);
+
 // ---------- хост ----------
 $('#create').onclick = () => { const n = getName(); if (!n) return; myName = n; homeErr(); createRoom(); };
 
-function createRoom(tries = 0) {
+function createRoom() {
   isHost = true;
   code = Array.from({length: 4}, () => ALPH[Math.floor(Math.random() * ALPH.length)]).join('');
-  if (peer) peer.destroy();
-  peer = new Peer(PFX + code, ICE);
-  peer.on('open', () => {
-    lobby = [{ name: myName, conn: null }];
-    mySeat = 0;
-    show('lobby');
-    renderLobby();
-  });
-  peer.on('error', e => {
-    if (e.type === 'unavailable-id' && tries < 6) return createRoom(tries + 1);
-    homeErr('Ошибка сети: ' + e.type); show('home');
-  });
-  peer.on('connection', conn => {
-    conn.on('data', d => hostGot(conn, d));
-    conn.on('close', () => hostLeft(conn));
-  });
+  if (mq) { mq.end(true); mq = null; }
+  homeErr('Подключаюсь…');
+  mqConnect({ clientId: 'dh' + rnd(), will: { topic: T(code) + '/bc', payload: JSON.stringify({ t: 'hostgone' }), qos: 0 } }, c => {
+    mq = c; homeErr('');
+    c.subscribe(T(code) + '/h', () => {
+      c.on('message', (t, p) => { let d; try { d = JSON.parse(p.toString()); } catch { return; } hostGot(d); });
+      lobby = [{ name: myName, conn: null, cid: null }];
+      mySeat = 0; show('lobby'); renderLobby();
+    });
+  }, () => homeErr('Нет связи с сервером. Проверь интернет.'));
 }
+
+const mkConn = cid => ({ send: m => mq && mq.publish(T(code) + '/c/' + cid, JSON.stringify(m)) });
 
 function uniqueName(n) {
   let base = n, k = 2;
@@ -221,22 +227,25 @@ function uniqueName(n) {
   return n;
 }
 
-function hostGot(conn, d) {
-  const seat = lobby.findIndex(p => p.conn === conn);
+function hostGot(d) {
+  const cid = d.cid; if (!cid) return;
+  const seat = lobby.findIndex(p => p.cid === cid);
   if (d.t === 'join') {
-    if (game || lobby.length >= 5) { conn.send({ t: 'full', why: game ? 'Игра уже идёт' : 'Комната полная' }); setTimeout(() => conn.close(), 300); return; }
-    lobby.push({ name: uniqueName(String(d.name).slice(0, 14)), conn });
+    if (seat >= 0) { if (game) lobby[seat].conn.send({ t: 'state', v: game.view(seat) }); else broadcastLobby(); return; }
+    const name = String(d.name || 'Игрок').slice(0, 14);
+    const gone = lobby.findIndex(p => p.gone && p.name === name);
+    if (game && gone >= 0) { lobby[gone].cid = cid; lobby[gone].conn = mkConn(cid); lobby[gone].gone = false; toast(name + ' вернулся'); broadcastState(); return; }
+    if (game || lobby.length >= 5) { mkConn(cid).send({ t: 'full', why: game ? 'Игра уже идёт' : 'Комната полная' }); return; }
+    lobby.push({ name: uniqueName(name), cid, conn: mkConn(cid) });
     broadcastLobby();
-  } else if (d.t === 'act' && game && seat >= 0) {
-    game.act(seat, d.m);
-    broadcastState();
-  }
+  } else if (seat < 0) return;
+  else if (d.t === 'sync') { if (game) lobby[seat].conn.send({ t: 'state', v: game.view(seat) }); else broadcastLobby(); }
+  else if (d.t === 'act' && game) { game.act(seat, d.m); broadcastState(); }
+  else if (d.t === 'bye') hostLeft(seat);
 }
-function hostLeft(conn) {
-  const seat = lobby.findIndex(p => p.conn === conn);
-  if (seat < 0) return;
+function hostLeft(seat) {
   if (!game) { lobby.splice(seat, 1); broadcastLobby(); }
-  else { toast(lobby[seat].name + ' отключился'); lobby[seat].conn = null; lobby[seat].gone = true; }
+  else { toast(lobby[seat].name + ' отключился'); lobby[seat].conn = null; lobby[seat].gone = true; lobby[seat].cid = null; }
 }
 function broadcastLobby() {
   const names = lobby.map(p => p.name);
@@ -258,23 +267,30 @@ $('#again').onclick = () => { if (isHost) startGame(); };
 // ---------- клиент ----------
 $('#join').onclick = () => {
   const n = getName(); if (!n) return;
-  const c = $('#codein').value.trim().toUpperCase();
-  if (c.length !== 4) return homeErr('Код — 4 символа');
-  myName = n; code = c; homeErr('Подключаюсь…');
-  if (peer) peer.destroy();
-  peer = new Peer(undefined, ICE);
-  peer.on('error', e => homeErr(e.type === 'peer-unavailable' ? 'Комната не найдена' : 'Ошибка сети: ' + e.type));
-  peer.on('open', () => {
-    hostConn = peer.connect(PFX + code, { reliable: true });
-    const to = setTimeout(() => homeErr('Не удалось подключиться (сеть/файрвол?)'), 12000);
-    hostConn.on('open', () => { clearTimeout(to); hostConn.send({ t: 'join', name: myName }); });
-    hostConn.on('data', clientGot);
-    hostConn.on('close', () => { $('#overtxt').textContent = 'Хост отключился 😢'; $('#again').style.display = 'none'; $('#reload').style.display = ''; $('#over').classList.add('on'); });
-  });
+  const c0 = $('#codein').value.trim().toUpperCase();
+  if (c0.length !== 4) return homeErr('Код — 4 символа');
+  myName = n; code = c0; homeErr('Подключаюсь…');
+  if (mq) { mq.end(true); mq = null; }
+  myCid = rnd();
+  mqConnect({ clientId: 'dc' + myCid, will: { topic: T(code) + '/h', payload: JSON.stringify({ cid: myCid, t: 'bye' }), qos: 0 } }, c => {
+    mq = c;
+    hostConn = { send: m => c.publish(T(code) + '/h', JSON.stringify(Object.assign({ cid: myCid }, m))) };
+    c.on('message', (t, p) => {
+      let d; try { d = JSON.parse(p.toString()); } catch { return; }
+      if (d.t === 'hostgone') { $('#overtxt').textContent = 'Хост отключился 😢'; $('#again').style.display = 'none'; $('#reload').style.display = ''; $('#over').classList.add('on'); }
+      else clientGot(d);
+    });
+    c.on('connect', () => { if (!joinTO && view !== null || lobbyNames.length) hostConn.send({ t: 'sync' }); });
+    c.subscribe([T(code) + '/c/' + myCid, T(code) + '/bc'], () => {
+      hostConn.send({ t: 'join', name: myName });
+      joinTO = setTimeout(() => { joinTO = null; homeErr('Комната не найдена. Проверь код — хост должен держать вкладку открытой.'); }, 8000);
+    });
+  }, () => homeErr('Нет связи с сервером. Проверь интернет.'));
 };
 $('#codein').addEventListener('keydown', e => { if (e.key === 'Enter') $('#join').click(); });
 
 function clientGot(d) {
+  if (joinTO) { clearTimeout(joinTO); joinTO = null; }
   if (d.t === 'full') { homeErr(d.why); show('home'); }
   else if (d.t === 'lobby') { homeErr(); lobbyNames = d.names; mySeat = d.you; show('lobby'); renderLobby(); }
   else if (d.t === 'state') render(d.v);
