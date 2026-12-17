@@ -105,6 +105,11 @@ button.cheat.on{background:linear-gradient(#f06bff,#c026d3);box-shadow:0 4px 0 #
 
 #over{position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;font-size:1.7rem;font-weight:800;white-space:pre-line;z-index:20;padding:20px}
 #over.on{display:flex;animation:fade .4s both}
+#splash{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;text-align:center;background:radial-gradient(circle,#1b9a6a,#04281c);font-size:clamp(2.4rem,11vw,6rem);font-weight:900;line-height:1.1;text-shadow:0 6px 30px rgba(0,0,0,.6);padding:20px}
+#splash.on{display:flex;animation:splash 2s both}
+#splash div{animation:zoom 2s var(--ease) both}
+@keyframes splash{0%{opacity:0}10%,85%{opacity:1}100%{opacity:0}}
+@keyframes zoom{from{transform:scale(.6) rotate(-4deg)}to{transform:scale(1) rotate(0)}}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000d;padding:10px 16px;border-radius:12px;display:none;z-index:30}
 @media (max-width:480px){.card{width:54px;height:80px}.card u{font-size:1.8rem}.pair{width:72px;height:98px}.pair .card.d{left:16px;top:18px}#hand .card{margin-left:-20px}.opp{padding-right:9px}}
 </style>
@@ -151,6 +156,7 @@ button.cheat.on{background:linear-gradient(#f06bff,#c026d3);box-shadow:0 4px 0 #
 </div>
 
 <div id="over"><div id="overtxt"></div><button id="again" style="display:none">Играть ещё</button><button id="reload" class="sec" style="display:none" onclick="location.href=location.pathname">В меню</button></div>
+<div id="splash"><div>Кто сегодня<br>голубець? 🥬</div></div>
 <div id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
@@ -337,7 +343,11 @@ function cardEl(c, extra = '') {
 function backEl(cls = '') { const d = document.createElement('div'); d.className = 'card back ' + cls; return d; }
 
 function render(v) {
-  if (lastDeck < 0 || v.deckCount > lastDeck || (view && view.over && !v.over)) { seenHand = new Set(); seenTable = new Set(); lastMsg = ''; }
+  if (lastDeck < 0 || v.deckCount > lastDeck || (view && view.over && !v.over)) {
+    seenHand = new Set(); seenTable = new Set(); lastMsg = '';
+    const sp = $('#splash'); sp.classList.remove('on'); void sp.offsetWidth; sp.classList.add('on');
+    clearTimeout(render.t); render.t = setTimeout(() => sp.classList.remove('on'), 2000);
+  }
   lastDeck = v.deckCount;
   view = v; selected = null; mySeat = v.you;
   show('game');
