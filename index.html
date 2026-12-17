@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Дурак онлайн</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(ellipse at center,#12805a 0%,#07402c 100%);color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+.screen{display:none;height:100dvh;padding:16px;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+.screen.on{display:flex}
+h1{margin:0;font-size:2.4rem;letter-spacing:.5px}
+.sub{opacity:.75;margin-top:-8px}
+input{font:inherit;padding:12px 14px;border-radius:12px;border:0;width:min(320px,90vw);text-align:center;background:#fff;color:#111}
+button{font:inherit;font-weight:600;padding:12px 20px;border:0;border-radius:12px;background:#ffd24a;color:#222;cursor:pointer}
+button:active{transform:scale(.97)}
+button.sec{background:rgba(255,255,255,.18);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.err{color:#ffb4b4;min-height:1.2em}
+.code{font-size:3rem;font-weight:800;letter-spacing:8px;background:rgba(0,0,0,.25);padding:6px 18px;border-radius:14px}
+.plist{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;min-width:220px}
+.plist li{background:rgba(0,0,0,.25);padding:8px 14px;border-radius:10px}
+
+/* игра */
+#game{padding:8px;justify-content:space-between;align-items:stretch;gap:6px}
+#opps{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;min-height:64px}
+.opp{background:rgba(0,0,0,.28);border-radius:12px;padding:6px 12px;min-width:92px;border:2px solid transparent}
+.opp.att{border-color:#ffd24a}.opp.def{border-color:#6ec6ff}
+.opp .nm{font-weight:700;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.opp .ct{font-size:.85rem;opacity:.85}
+#mid{flex:1;display:flex;align-items:center;gap:12px;min-height:0;padding:0 4px}
+#deckbox{position:relative;width:78px;height:96px;flex:none;margin-left:6px}
+#deckbox .card{position:absolute}
+#deckbox .tr{left:20px;top:8px;transform:rotate(90deg)}
+#deckbox .bk{left:0;top:0}
+#deckbox .n{position:absolute;left:0;top:100px;width:78px;text-align:center;font-size:.8rem;opacity:.85}
+#deckbox .only{position:absolute;left:0;top:0;width:60px;height:84px;display:flex;align-items:center;justify-content:center;font-size:2.4rem;background:rgba(0,0,0,.25);border-radius:8px}
+#tablearea{flex:1;display:flex;flex-wrap:wrap;gap:14px 12px;justify-content:center;align-content:center;overflow:auto;max-height:100%;padding:6px}
+.pair{position:relative;width:78px;height:104px}
+.pair .card.d{position:absolute;left:16px;top:18px}
+.pair .card.a{position:absolute;left:0;top:0}
+.pair.tgt .card.a{box-shadow:0 0 0 3px #6ec6ff,0 0 14px #6ec6ff;cursor:pointer}
+#status{text-align:center;min-height:2.6em}
+#status .big{font-weight:700}
+#status .small{font-size:.8rem;opacity:.75}
+#btns{display:flex;gap:10px;justify-content:center;min-height:48px}
+#hand{display:flex;justify-content:center;padding:4px 0 max(8px,env(safe-area-inset-bottom));overflow-x:auto;min-height:110px}
+#hand .card{margin-left:-14px;flex:none;transition:transform .12s}
+#hand .card:first-child{margin-left:0}
+#hand .card.ok{cursor:pointer;transform:translateY(-10px)}
+#hand .card.sel{transform:translateY(-22px);box-shadow:0 0 0 3px #6ec6ff}
+#hand .card.no{filter:brightness(.7)}
+
+.card{width:60px;height:86px;background:#fff;border-radius:8px;position:relative;color:#111;box-shadow:0 2px 6px rgba(0,0,0,.45);user-select:none;flex:none}
+.card.red{color:#d32424}
+.card b{position:absolute;left:5px;top:3px;font-size:1.05rem;line-height:1}
+.card i{position:absolute;left:5px;top:21px;font-style:normal;font-size:.95rem;line-height:1}
+.card u{position:absolute;left:0;right:0;top:34px;text-align:center;text-decoration:none;font-size:1.9rem}
+.card.back{background:repeating-linear-gradient(45deg,#2c4ea3 0 6px,#233f87 6px 12px);border:3px solid #fff}
+.card.back *{display:none}
+.card.mini{width:22px;height:30px;border-width:2px;border-radius:4px;margin-left:-14px}
+.minis{display:flex;padding-left:14px;margin-top:3px;justify-content:center}
+
+#over{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;font-size:1.6rem;font-weight:700}
+#over.on{display:flex}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:12px;display:none}
+@media (max-width:480px){.card{width:52px;height:76px}.card u{top:28px;font-size:1.7rem}.card i{top:19px}.pair{width:70px;height:96px}.pair .card.d{left:14px;top:16px}#hand .card{margin-left:-18px}}
+</style>
+</head>
+<body>
+
+<div id="home" class="screen on">
+  <h1>🃏 Дурак онлайн</h1>
+  <div class="sub">Без регистрации. 2–5 игроков. Подкидной.</div>
+  <input id="name" maxlength="14" placeholder="Твоё имя">
+  <button id="create">Создать комнату</button>
+  <div class="sub" style="margin:4px 0 -6px">или войти по коду</div>
+  <div class="row">
+    <input id="codein" maxlength="4" placeholder="КОД" style="width:120px;text-transform:uppercase;letter-spacing:4px">
+    <button id="join" class="sec">Войти</button>
+  </div>
+  <div id="homeerr" class="err"></div>
+</div>
+
+<div id="lobby" class="screen">
+  <div class="sub">Код комнаты</div>
+  <div class="code" id="codeshow">----</div>
+  <div class="row">
+    <button id="copy" class="sec">📋 Скопировать ссылку</button>
+  </div>
+  <div class="sub">Игроки</div>
+  <ul class="plist" id="plist"></ul>
+  <button id="start" style="display:none">Начать игру</button>
+  <div id="waitmsg" class="sub"></div>
+</div>
+
+<div id="game" class="screen">
+  <div id="opps"></div>
+  <div id="mid">
+    <div id="deckbox"></div>
+    <div id="tablearea"></div>
+  </div>
+  <div id="status"></div>
+  <div id="btns"></div>
+  <div id="hand"></div>
+</div>
+
+<div id="over"><div id="overtxt"></div><button id="again" style="display:none">Играть ещё</button><button id="reload" class="sec" style="display:none" onclick="location.href=location.pathname">В меню</button></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="engine.js"></script>
+<script>
+const { Game, SUITS } = DurakEngine;
+const $ = s => document.querySelector(s);
+const RL = {11:'В',12:'Д',13:'К',14:'Т'};
+const rl = r => RL[r] || r;
+const ICE = { config: { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+]}};
+const ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PFX = 'durak-game-';
+
+let peer, isHost = false, hostConn = null, code = '', myName = '';
+let lobby = [];            // хост: [{name, conn}]
+let game = null;           // хост: движок
+let view = null, selected = null, mySeat = 0;
+
+function show(id) { document.querySelectorAll('.screen').forEach(e => e.classList.toggle('on', e.id === id)); }
+function toast(t) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2200); }
+function homeErr(t) { $('#homeerr').textContent = t || ''; }
+
+// ---------- старт ----------
+$('#name').value = localStorage.getItem('durak-name') || '';
+const urlCode = new URLSearchParams(location.search).get('r');
+if (urlCode) $('#codein').value = urlCode.toUpperCase().slice(0, 4);
+
+function getName() {
+  const n = $('#name').value.trim().slice(0, 14);
+  if (!n) { homeErr('Введи имя'); $('#name').focus(); return null; }
+  localStorage.setItem('durak-name', n);
+  return n;
+}
+
+// ---------- хост ----------
+$('#create').onclick = () => { const n = getName(); if (!n) return; myName = n; homeErr(); createRoom(); };
+
+function createRoom(tries = 0) {
+  isHost = true;
+  code = Array.from({length: 4}, () => ALPH[Math.floor(Math.random() * ALPH.length)]).join('');
+  if (peer) peer.destroy();
+  peer = new Peer(PFX + code, ICE);
+  peer.on('open', () => {
+    lobby = [{ name: myName, conn: null }];
+    mySeat = 0;
+    show('lobby');
+    renderLobby();
+  });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id' && tries < 6) return createRoom(tries + 1);
+    homeErr('Ошибка сети: ' + e.type); show('home');
+  });
+  peer.on('connection', conn => {
+    conn.on('data', d => hostGot(conn, d));
+    conn.on('close', () => hostLeft(conn));
+  });
+}
+
+function uniqueName(n) {
+  let base = n, k = 2;
+  while (lobby.some(p => p.name === n)) n = base + ' ' + k++;
+  return n;
+}
+
+function hostGot(conn, d) {
+  const seat = lobby.findIndex(p => p.conn === conn);
+  if (d.t === 'join') {
+    if (game || lobby.length >= 5) { conn.send({ t: 'full', why: game ? 'Игра уже идёт' : 'Комната полная' }); setTimeout(() => conn.close(), 300); return; }
+    lobby.push({ name: uniqueName(String(d.name).slice(0, 14)), conn });
+    broadcastLobby();
+  } else if (d.t === 'act' && game && seat >= 0) {
+    game.act(seat, d.m);
+    broadcastState();
+  }
+}
+function hostLeft(conn) {
+  const seat = lobby.findIndex(p => p.conn === conn);
+  if (seat < 0) return;
+  if (!game) { lobby.splice(seat, 1); broadcastLobby(); }
+  else { toast(lobby[seat].name + ' отключился'); lobby[seat].conn = null; lobby[seat].gone = true; }
+}
+function broadcastLobby() {
+  const names = lobby.map(p => p.name);
+  lobby.forEach((p, i) => p.conn && p.conn.send({ t: 'lobby', names, you: i, code }));
+  renderLobby();
+}
+function broadcastState() {
+  lobby.forEach((p, i) => { if (p.conn) p.conn.send({ t: 'state', v: game.view(i) }); });
+  render(game.view(0));
+}
+function startGame() {
+  if (lobby.length < 2) return;
+  game = new Game(lobby.map(p => p.name));
+  broadcastState();
+}
+$('#start').onclick = startGame;
+$('#again').onclick = () => { if (isHost) startGame(); };
+
+// ---------- клиент ----------
+$('#join').onclick = () => {
+  const n = getName(); if (!n) return;
+  const c = $('#codein').value.trim().toUpperCase();
+  if (c.length !== 4) return homeErr('Код — 4 символа');
+  myName = n; code = c; homeErr('Подключаюсь…');
+  if (peer) peer.destroy();
+  peer = new Peer(undefined, ICE);
+  peer.on('error', e => homeErr(e.type === 'peer-unavailable' ? 'Комната не найдена' : 'Ошибка сети: ' + e.type));
+  peer.on('open', () => {
+    hostConn = peer.connect(PFX + code, { reliable: true });
+    const to = setTimeout(() => homeErr('Не удалось подключиться (сеть/файрвол?)'), 12000);
+    hostConn.on('open', () => { clearTimeout(to); hostConn.send({ t: 'join', name: myName }); });
+    hostConn.on('data', clientGot);
+    hostConn.on('close', () => { $('#overtxt').textContent = 'Хост отключился 😢'; $('#again').style.display = 'none'; $('#reload').style.display = ''; $('#over').classList.add('on'); });
+  });
+};
+$('#codein').addEventListener('keydown', e => { if (e.key === 'Enter') $('#join').click(); });
+
+function clientGot(d) {
+  if (d.t === 'full') { homeErr(d.why); show('home'); }
+  else if (d.t === 'lobby') { homeErr(); lobbyNames = d.names; mySeat = d.you; show('lobby'); renderLobby(); }
+  else if (d.t === 'state') render(d.v);
+}
+
+// ---------- лобби ----------
+let lobbyNames = [];
+function renderLobby() {
+  $('#codeshow').textContent = code;
+  const names = isHost ? lobby.map(p => p.name) : lobbyNames;
+  $('#plist').innerHTML = names.map((n, i) => `<li>${i === 0 ? '👑 ' : ''}${esc(n)}${i === mySeat ? ' (ты)' : ''}</li>`).join('');
+  $('#start').style.display = isHost ? '' : 'none';
+  $('#start').disabled = names.length < 2;
+  $('#waitmsg').textContent = isHost ? (names.length < 2 ? 'Жду друзей… отправь им ссылку' : `Игроков: ${names.length}/5`) : 'Ждём, пока хост начнёт игру…';
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('#copy').onclick = async () => {
+  const url = location.origin + location.pathname + '?r=' + code;
+  try { await navigator.clipboard.writeText(url); toast('Ссылка скопирована'); }
+  catch { prompt('Скопируй ссылку:', url); }
+};
+
+// ---------- действия ----------
+function send(m) {
+  if (isHost) { game.act(0, m); broadcastState(); }
+  else hostConn.send({ t: 'act', m });
+}
+
+// ---------- отрисовка ----------
+function cardEl(c, cls = '') {
+  const d = document.createElement('div');
+  d.className = 'card ' + ((c.s === 1 || c.s === 2) ? 'red ' : '') + cls;
+  d.innerHTML = `<b>${rl(c.r)}</b><i>${SUITS[c.s]}</i><u>${SUITS[c.s]}</u>`;
+  return d;
+}
+function backEl(cls = '') { const d = document.createElement('div'); d.className = 'card back ' + cls; return d; }
+
+function render(v) {
+  view = v; selected = null; mySeat = v.you;
+  show('game');
+  draw();
+}
+
+function draw() {
+  const v = view;
+  // соперники
+  const opps = $('#opps'); opps.innerHTML = '';
+  for (let k = 1; k < v.n; k++) {
+    const i = (v.you + k) % v.n;
+    const o = document.createElement('div');
+    o.className = 'opp' + (i === v.att ? ' att' : '') + (i === v.def ? ' def' : '');
+    const cnt = v.counts[i];
+    o.innerHTML = `<div class="nm">${i === v.att ? '⚔️ ' : i === v.def ? '🛡️ ' : ''}${esc(v.names[i])}</div><div class="ct">${cnt ? cnt + ' карт' : 'вышел ✅'}</div>`;
+    const m = document.createElement('div'); m.className = 'minis';
+    for (let j = 0; j < Math.min(cnt, 8); j++) m.appendChild(backEl('mini'));
+    o.appendChild(m); opps.appendChild(o);
+  }
+  // колода и козырь
+  const db = $('#deckbox'); db.innerHTML = '';
+  if (v.deckCount > 0) {
+    db.appendChild(cardEl(v.trump, 'tr'));
+    if (v.deckCount > 1) db.appendChild(backEl('bk'));
+    db.insertAdjacentHTML('beforeend', `<div class="n">${v.deckCount} в колоде</div>`);
+  } else {
+    db.insertAdjacentHTML('beforeend', `<div class="only" style="color:${v.trump.s===1||v.trump.s===2?'#ff8a8a':'#fff'}">${SUITS[v.trump.s]}</div><div class="n">козырь</div>`);
+  }
+  // стол
+  const ta = $('#tablearea'); ta.innerHTML = '';
+  const m = selected !== null ? v.moves[selected] : null;
+  v.table.forEach((p, k) => {
+    const w = document.createElement('div');
+    const tgt = m && m.def.includes(k);
+    w.className = 'pair' + (tgt ? ' tgt' : '');
+    const a = cardEl(p.a, 'a'); w.appendChild(a);
+    if (p.d) w.appendChild(cardEl(p.d, 'd'));
+    if (tgt) a.onclick = () => { send({ t: 'defend', card: v.hand[selected], target: k }); };
+    ta.appendChild(w);
+  });
+  // статус
+  let big;
+  if (v.you === v.def) big = v.taking ? 'Ты берёшь карты…' : (v.table.length ? 'Отбивайся или бери' : 'Ждём атаку');
+  else if (v.you === v.att && !v.table.length) big = 'Твой ход — атакуй!';
+  else if (v.table.length) big = `${v.names[v.def]} отбивается`;
+  else big = `Ходит ${v.names[v.att]}`;
+  $('#status').innerHTML = `<div class="big">${esc(big)}</div><div class="small">${esc(v.msg)}</div>`;
+  // кнопки
+  const b = $('#btns'); b.innerHTML = '';
+  if (v.canTake) { const x = document.createElement('button'); x.textContent = 'Беру'; x.onclick = () => send({ t: 'take' }); b.appendChild(x); }
+  if (v.canPass) { const x = document.createElement('button'); x.textContent = v.taking ? 'Готово' : (v.you === v.att ? 'Бито' : 'Пас'); x.onclick = () => send({ t: 'pass' }); b.appendChild(x); }
+  // рука
+  const h = $('#hand'); h.innerHTML = '';
+  const order = v.hand.map((c, i) => i).sort((x, y) => {
+    const a = v.hand[x], c = v.hand[y];
+    const ta = a.s === v.trump.s ? 1 : 0, tc = c.s === v.trump.s ? 1 : 0;
+    return ta - tc || a.s - c.s || a.r - c.r;
+  });
+  order.forEach(i => {
+    const c = v.hand[i], mv = v.moves[i];
+    const ok = mv.atk || mv.def.length > 0;
+    const el = cardEl(c, (ok ? 'ok ' : 'no ') + (selected === i ? 'sel' : ''));
+    el.onclick = () => {
+      if (!ok) return;
+      if (mv.atk) return send({ t: 'attack', card: c });
+      if (mv.def.length === 1) return send({ t: 'defend', card: c, target: mv.def[0] });
+      selected = selected === i ? null : i; draw();
+    };
+    h.appendChild(el);
+  });
+  // конец игры
+  const ov = $('#over');
+  if (v.over) {
+    $('#overtxt').textContent = v.loser === null ? 'Ничья 🤝' : (v.loser === v.you ? 'Ты — дурак! 🤡' : `${v.names[v.loser]} — дурак! 🤡`);
+    $('#again').style.display = isHost ? '' : 'none';
+    $('#reload').style.display = isHost ? 'none' : 'none';
+    if (!isHost) $('#overtxt').textContent += '\n(ждём, пока хост начнёт новую игру)';
+    $('#overtxt').style.whiteSpace = 'pre-line';
+    ov.classList.add('on');
+  } else ov.classList.remove('on');
+}
+</script>
+</body>
+</html>
